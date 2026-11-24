@@ -6,14 +6,14 @@ This document provides a comprehensive analysis of all API routes defined in [`r
 
 | Metric | Count |
 |:---|:---|
-| **Total API Route Endpoints** | **406** |
-| **Routes Using Stored Procedures / Functions Only** | **240** |
+| **Total API Route Endpoints** | **408** |
+| **Routes Using Stored Procedures / Functions Only** | **242** |
 | **Routes Using Hybrid (Stored Procedure + ORM / Query Builder)** | **8** |
 | **Routes Using Eloquent ORM / Query Builder (`DB::table`) Only** | **119** |
 | **Routes Using Non-DB / External Service / Utility (e.g. Mail/SMS/PDF/Zip)** | **39** |
-| **Unique Stored Procedures / Database Functions Identified** | **128** |
+| **Unique Stored Procedures / Database Functions Identified** | **127** |
 
-### 📋 List of Unique Stored Procedures / PostgreSQL Functions (128 total)
+### 📋 List of Unique Stored Procedures / PostgreSQL Functions (127 total)
 
 | # | Stored Procedure / Function Name |
 |---|----------------------------------|
@@ -50,45 +50,44 @@ This document provides a comprehensive analysis of all API routes defined in [`r
 | 31 | `fn_admin_getreviewevaluatorinstallocationsummary` |
 | 32 | `fn_admin_getreviewstudentmarksinfo` |
 | 33 | `fn_admin_getroutinesubjects_details` |
-| 34 | `fn_admin_getstudentmarksinfo_v1` |
-| 35 | `fn_admin_getstudentmarksinfo_v2` |
-| 36 | `fn_admin_getstudentroutineinfo` |
-| 37 | `fn_admin_getsubjects_details` |
-| 38 | `fn_admin_getteacherinfomarkscorrection` |
-| 39 | `fn_admin_gettopsheetlistbyinst` |
-| 40 | `fn_admin_getuserinstallocationsummary` |
-| 41 | `fn_admin_getusersubjectallocationsummary` |
-| 42 | `fn_admin_savebankinfo` |
-| 43 | `fn_admin_savecdc` |
-| 44 | `fn_admin_savecec` |
-| 45 | `fn_admin_savecec_inst_map` |
+| 34 | `fn_admin_getstudentmarksinfo_v2` |
+| 35 | `fn_admin_getstudentroutineinfo` |
+| 36 | `fn_admin_getsubjects_details` |
+| 37 | `fn_admin_getteacherinfomarkscorrection` |
+| 38 | `fn_admin_gettopsheetlistbyinst` |
+| 39 | `fn_admin_getuserinstallocationsummary` |
+| 40 | `fn_admin_getusersubjectallocationsummary` |
+| 41 | `fn_admin_savebankinfo` |
+| 42 | `fn_admin_savecdc` |
+| 43 | `fn_admin_savecec` |
+| 44 | `fn_admin_savecec_inst_map` |
 | 45 | `fn_admin_savereviewteacherassignsubject` |
 | 46 | `fn_admin_saveroutine` |
-| 47 | `fn_admin_savestudentmarks` |
-| 48 | `fn_admin_savestudentmarks_v3` |
-| 49 | `fn_admin_savestudentmarks_v4` |
-| 50 | `fn_admin_saveteacherassignmarkscorrection` |
-| 51 | `fn_admin_saveteacherassignsubject_v1` |
-| 52 | `fn_admin_saveteacherassignsubject_v2` |
-| 53 | `fn_admin_saveteacherinfo` |
-| 54 | `fn_admin_saveuser` |
-| 55 | `fn_admin_saveuserassignsubject_v2` |
-| 56 | `fn_admin_saveuserinfo` |
-| 57 | `fn_admin_transfer_cec` |
-| 58 | `fn_cdc_getanswerscriptintake` |
-| 59 | `fn_cdc_saveanswerscriptintake` |
-| 60 | `fn_cec_saveteacherassignsubject` |
-| 61 | `fn_check_studenteligible_inexam_studentid` |
-| 62 | `fn_downlaodstudentregitration_registrationid` |
-| 63 | `fn_enrollmentstudent_generateorderid` |
-| 64 | `fn_generate_registration_certificates` |
-| 65 | `fn_generateotp` |
-| 66 | `fn_generateotp_student` |
-| 67 | `fn_get_answerscriptinfobysubject` |
-| 68 | `fn_get_cdc_details` |
-| 69 | `fn_get_cec_details_by_cdc` |
-| 70 | `fn_get_council_board_list` |
-| 71 | `fn_get_enrollment_report` |
+| 47 | `fn_admin_savestudentmarks_v4` |
+| 48 | `fn_admin_saveteacherassignmarkscorrection` |
+| 49 | `fn_admin_saveteacherassignsubject_v1` |
+| 50 | `fn_admin_saveteacherassignsubject_v2` |
+| 51 | `fn_admin_saveteacherinfo` |
+| 52 | `fn_admin_saveuser` |
+| 53 | `fn_admin_saveuserassignsubject_v2` |
+| 54 | `fn_admin_saveuserinfo` |
+| 55 | `fn_admin_transfer_cec` |
+| 56 | `fn_cdc_getanswerscriptintake` |
+| 57 | `fn_cdc_saveanswerscriptintake` |
+| 58 | `fn_cec_saveteacherassignsubject` |
+| 59 | `fn_check_studenteligible_inexam_studentid` |
+| 60 | `fn_downlaodstudentregitration_registrationid` |
+| 61 | `fn_enrollmentstudent_generateorderid` |
+| 62 | `fn_generate_registration_certificates` |
+| 63 | `fn_generateotp` |
+| 64 | `fn_generateotp_student` |
+| 65 | `fn_get_answerscriptinfobysubject` |
+| 66 | `fn_get_cdc_details` |
+| 67 | `fn_get_cec_details_by_cdc` |
+| 68 | `fn_get_council_board_list` |
+| 69 | `fn_get_enrollment_report` |
+| 70 | `fn_get_inst_map_details_by_cdc` |
+| 71 | `fn_get_inst_map_details_by_cec` |
 | 72 | `fn_get_institute_list` |
 | 73 | `fn_get_payment_response_studentid` |
 | 74 | `fn_get_ra_institute_list` |
@@ -546,6 +545,8 @@ This document provides a comprehensive analysis of all API routes defined in [`r
 | `POST` | `/api/admin/get-cdc-details` | Stored Procedure / PostgreSQL Function | `fn_get_cdc_details` | None (Uses Stored Procedure / Function) |
 | `POST` | `/api/admin/get-cec-details-by-cdc` | Stored Procedure / PostgreSQL Function | `fn_get_cec_details_by_cdc` | None (Uses Stored Procedure / Function) |
 | `POST` | `/api/admin/save-cec-inst-map` | Stored Procedure / PostgreSQL Function | `fn_admin_savecec_inst_map` | None (Uses Stored Procedure / Function) |
+| `POST` | `/api/admin/get-inst-map-details-by-cdc` | Stored Procedure / PostgreSQL Function | `fn_get_inst_map_details_by_cdc` | None (Uses Stored Procedure / Function) |
+| `POST` | `/api/admin/get-inst-map-details-by-cec` | Stored Procedure / PostgreSQL Function | `fn_get_inst_map_details_by_cec` | None (Uses Stored Procedure / Function) |
 | `POST` | `/api/admin/save-cec` | Stored Procedure / PostgreSQL Function | `fn_admin_savecec` | None (Uses Stored Procedure / Function) |
 
 
