@@ -101,6 +101,7 @@ Route::prefix('student')->middleware('authenticate')->group(function () {
     Route::post('/check-exam-eligibility', [ExaminationController::class, 'checkStudentEligibleInExam']);
 });
 Route::prefix('enrollment')->middleware('authenticate')->group(function () {
+    Route::post('/check-schedule', [AdminScheduleController::class, 'checkEnrollmentSchedule']);
     Route::post('/re-admission-list', [EnrollmentController::class, 're_admission_list']);
     Route::post('/re-admission-submit', [EnrollmentController::class, 're_admission_submit']);
     Route::get('/ra-institute-list', [AdminInstituteController::class, 'getRaInstituteList']);
@@ -463,6 +464,7 @@ Route::prefix('evaluator')->middleware('authenticate')->group(function () {
 
 Route::prefix('admin/schedule')->middleware('authenticate')->group(function () {
     Route::post('/check', [AdminScheduleController::class, 'checkSchedule']);
+    Route::post('/check-enrollment-schedule', [AdminScheduleController::class, 'checkEnrollmentSchedule']);
     Route::post('/save', [AdminSaveScheduleDetailsController::class, 'saveScheduleDetails']);
     Route::post('/save-details', [AdminSaveScheduleDetailsController::class, 'saveScheduleDetails']);
 });

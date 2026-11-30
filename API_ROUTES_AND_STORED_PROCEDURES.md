@@ -658,6 +658,8 @@ This document provides a comprehensive analysis of all API routes defined in [`r
 | HTTP Method | Route Endpoint | Architecture / Mechanism | Stored Procedure(s) Called | ORM / Query Builder Structure |
 |:---|:---|:---|:---|:---|
 | `POST` | `/api/admin/schedule/check` | Stored Procedure / PostgreSQL Function | `fn_admin_check_schedule` | None (Uses Stored Procedure / Function) |
+| `POST` | `/api/admin/schedule/check-enrollment-schedule` | Stored Procedure / PostgreSQL Function | `fn_admin_check_enrollment_schedule` | None (Uses Stored Procedure / Function) |
+| `POST` | `/api/enrollment/check-schedule` | Stored Procedure / PostgreSQL Function | `fn_admin_check_enrollment_schedule` | None (Uses Stored Procedure / Function) |
 | `POST` | `/api/admin/schedule/save` | Stored Procedure / PostgreSQL Function | `fn_save_schedule_details` | None (Uses Stored Procedure / Function) |
 | `POST` | `/api/admin/schedule/save-details` | Stored Procedure / PostgreSQL Function | `fn_save_schedule_details` | None (Uses Stored Procedure / Function) |
 
