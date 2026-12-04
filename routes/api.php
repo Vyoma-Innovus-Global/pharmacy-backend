@@ -387,10 +387,12 @@ Route::prefix('reports')->group(function () {
     Route::match(['get', 'post'], '/result-download-inst', [ReportController::class, 'resultCertificateDownloadInst']);
     Route::match(['get', 'post'], '/result-certificate-download-inst', [ReportController::class, 'resultCertificateDownloadInst']);
     Route::post('/review-result-download-inst', [ReportController::class, 'reviewResultCertificateDownloadInst']);
+    Route::match(['get', 'post'], '/rti-result-download-inst', [ReportController::class, 'rtiResultCertificateDownloadInst']);
     Route::post('/get-enrollment-report-count', [ReportController::class, 'getEnrollmentReport']);
 });
 Route::match(['get', 'post'], '/result-download-inst', [ReportController::class, 'resultCertificateDownloadInst']);
 Route::post('/review-result-download-inst', [ReportController::class, 'reviewResultCertificateDownloadInst']);
+Route::match(['get', 'post'], '/rti-result-download-inst', [ReportController::class, 'rtiResultCertificateDownloadInst']);
 
 Route::prefix('review')->middleware('authenticate')->group(function () {
 

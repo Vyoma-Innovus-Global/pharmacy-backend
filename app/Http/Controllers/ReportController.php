@@ -1907,192 +1907,14 @@ class ReportController extends Controller
      */
     public function resultCertificateDownloadInst(Request $request)
     {
-        // Set resource limits immediately — before any DB/PDF work
-        @ini_set('memory_limit', '512M');
-        @set_time_limit(300);
-
-        $instCode = $request->input(
-            'inst_code',
-            $request->input('instCode', $request->input('p_instcode'))
-        );
-        $examYear = $request->input(
-            'exam_year',
-            $request->input('examYear', $request->input('p_examyear'))
-        );
-        $semesterName = $request->input(
-            'semester_name',
-            $request->input('semesterName', $request->input('p_semestername'))
-        );
-        $department = $request->input(
-            'department',
-            $request->input('p_department', $request->input('dept_code'))
-        );
-        $isDuplicate = $request->input(
-            'is_duplicate',
-            $request->input('isDuplicate', $request->input('p_isduplicate', 0))
-        );
-        $registrationNumber = $request->input(
-            'registration_number',
-            $request->input('registrationNumber', $request->input('reg_num', $request->input('p_registrationnumber')))
-        );
-        $userId = $request->input(
-            'user_id',
-            $request->input('userId', $request->input('p_userid'))
-        );
-        $userTypeId = $request->input(
-            'user_type_id',
-            $request->input('userTypeId', $request->input('p_usertypeid'))
-        );
-
-        $validator = Validator::make([
-            'inst_code' => $instCode,
-            'exam_year' => $examYear,
-            'semester_name' => $semesterName,
-            'department' => $department,
-            'is_duplicate' => $isDuplicate,
-            'registration_number' => $registrationNumber,
-            'user_id' => $userId,
-            'user_type_id' => $userTypeId,
-        ], [
-            'inst_code' => 'nullable|string|max:50',
-            'exam_year' => 'required|string|max:20',
-            'semester_name' => 'required|string|max:50',
-            'department' => 'required|string|max:50',
-            'is_duplicate' => 'nullable|integer',
-            'registration_number' => 'nullable|string|max:100',
-            'user_id' => 'required|integer',
-            'user_type_id' => 'required|integer',
+        return $this->handleResultCertificateDownload($request, 'fn_getresulatdownload_inst', [
+            'department_rule'  => 'required|string|max:50',
+            'label'            => 'result certificate',
+            'view_name'        => 'result-certificate',
+            'file_prefix'      => '',
+            'default_filename' => 'result_certificate.pdf',
+            'caller'           => 'resultCertificateDownloadInst',
         ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'error' => true,
-                'message' => $validator->errors(),
-            ], 422);
-        }
-
-        try {
-            $result = DB::select(
-                'SELECT public.fn_getresulatdownload_inst(?::varchar, ?::varchar, ?::varchar, ?::varchar, ?::smallint, ?::varchar, ?::bigint, ?::int) AS data',
-                [
-                    $instCode !== null && $instCode !== '' ? trim($instCode) : null,
-                    trim($examYear),
-                    trim($semesterName),
-                    trim($department),
-                    $isDuplicate !== null && $isDuplicate !== '' ? (int) $isDuplicate : 0,
-                    $registrationNumber !== null && $registrationNumber !== '' ? trim($registrationNumber) : null,
-                    (int) $userId,
-                    (int) $userTypeId,
-                ]
-            );
-
-            if (empty($result) || !isset($result[0]->data) || $result[0]->data === null) {
-                return response()->json([
-                    'error' => false,
-                    'message' => 'No Data found.',
-                    'data' => [],
-                ], 200);
-            }
-
-            $raw = $result[0]->data;
-            $data = is_string($raw) ? json_decode($raw, true) : (array) $raw;
-
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                return response()->json([
-                    'error' => true,
-                    'message' => 'Failed to parse result certificate data from database.',
-                ], 500);
-            }
-
-            if (empty($data)) {
-                return response()->json([
-                    'error' => false,
-                    'message' => 'No result certificate data found.',
-                    'data' => [],
-                ], 200);
-            }
-
-            // Determine if PDF or JSON is requested based on Accept header or parameters
-            $acceptHeader = strtolower((string) $request->header('Accept', ''));
-            $format = strtolower((string) $request->input('format', $request->input('type', '')));
-
-            $isPdfRequested = str_contains($acceptHeader, 'application/pdf')
-                || $request->boolean('download_pdf')
-                || $request->boolean('download')
-                || $request->boolean('is_download')
-                || $request->boolean('pdf')
-                || $format === 'pdf'
-                || $request->has('html')
-                || $format === 'html';
-
-            // If PDF is not explicitly requested via Accept header or parameters, return JSON by default
-            if (!$isPdfRequested && $format !== 'pdf') {
-                return response()->json([
-                    'error' => false,
-                    'message' => 'Data found',
-                    'data' => $data,
-                ], 200);
-            }
-
-            // Normalize student list for Blade PDF view
-            $studentsList = [];
-            if (isset($data[0]) && is_array($data[0])) {
-                $studentsList = $data;
-            } elseif (is_array($data)) {
-                $studentsList = [$data];
-            }
-
-            // Inject partNumber and examDate into student records if missing
-            foreach ($studentsList as &$student) {
-                if (empty($student['partNumber']) && empty($student['part_no'])) {
-                    $student['partNumber'] = $semesterName;
-                }
-                if (empty($student['examDate']) && empty($student['exam_date'])) {
-                    $student['examDate'] = 'HELD IN ' . $examYear;
-                }
-            }
-            unset($student);
-
-            $viewName = 'result-certificate';
-            $viewData = [
-                'students' => $studentsList,
-                'data' => count($studentsList) === 1 ? $studentsList[0] : $studentsList,
-            ];
-
-            if ($request->has('html') || $format === 'html') {
-                return view($viewName, $viewData);
-            }
-
-            $regNo = $registrationNumber ?: ($studentsList[0]['registrationNumber'] ?? $studentsList[0]['st_reg_number'] ?? null);
-            $sessionYr = $request->input('session', $examYear ?: ($studentsList[0]['session'] ?? $studentsList[0]['examYear'] ?? $studentsList[0]['exam_year'] ?? null));
-
-            if (!empty($regNo) && count($studentsList) === 1) {
-                $fileName = !empty($sessionYr) ? "{$regNo}_{$sessionYr}.pdf" : "{$regNo}.pdf";
-            } else {
-                $fileName = !empty($instCode) ? "{$instCode}_{$sessionYr}.pdf" : "result_certificate.pdf";
-            }
-
-            // Single Dompdf call for all students — CSS is parsed once, not N times.
-            // The blade template uses only inline styles so selector matching is skipped entirely.
-            $pdf = Pdf::loadView($viewName, $viewData)
-                ->setPaper('a4', 'portrait')
-                ->setOption([
-                    'isHtml5ParserEnabled' => false,
-                    'isRemoteEnabled'      => false,
-                    'chroot'               => [public_path(), storage_path()],
-                    'defaultFont'          => 'Times New Roman',
-                ]);
-
-            return $pdf->stream($fileName);
-
-        } catch (\Exception $e) {
-            Log::error('Error in resultCertificateDownloadInst: ' . $e->getMessage());
-
-            return response()->json([
-                'error' => true,
-                'message' => $e->getMessage(),
-            ], 500);
-        }
     }
 
     /**
@@ -2105,6 +1927,43 @@ class ReportController extends Controller
      * )
      */
     public function reviewResultCertificateDownloadInst(Request $request)
+    {
+        return $this->handleResultCertificateDownload($request, 'fn_getreviewresulatdownload_inst', [
+            'department_rule'  => 'nullable|string|max:50',
+            'label'            => 'review result certificate',
+            'view_name'        => 'review-result-certificate',
+            'file_prefix'      => 'review_',
+            'default_filename' => 'review_result_certificate.pdf',
+            'caller'           => 'reviewResultCertificateDownloadInst',
+        ]);
+    }
+
+    /**
+     * Download or view RTI result certificate for institute or individual student using stored procedure.
+     *
+     * GET/POST /api/reports/rti-result-download-inst
+     * GET/POST /api/rti-result-download-inst
+     *
+     * Calls: public.fn_getrtiresulatdownload_inst(
+     *   p_instcode, p_examyear, p_semestername, p_department, p_isduplicate, p_registrationnumber, p_userid, p_usertypeid
+     * )
+     */
+    public function rtiResultCertificateDownloadInst(Request $request)
+    {
+        return $this->handleResultCertificateDownload($request, 'fn_getrtiresulatdownload_inst', [
+            'department_rule'  => 'nullable|string|max:50',
+            'label'            => 'RTI result certificate',
+            'view_name'        => 'result-certificate',
+            'file_prefix'      => 'rti_',
+            'default_filename' => 'rti_result_certificate.pdf',
+            'caller'           => 'rtiResultCertificateDownloadInst',
+        ]);
+    }
+
+    /**
+     * Shared handler for institute/student result certificate download endpoints backed by PostgreSQL functions.
+     */
+    private function handleResultCertificateDownload(Request $request, string $functionName, array $options)
     {
         // Set resource limits immediately — before any DB/PDF work
         @ini_set('memory_limit', '512M');
@@ -2156,7 +2015,7 @@ class ReportController extends Controller
             'inst_code' => 'nullable|string|max:50',
             'exam_year' => 'required|string|max:20',
             'semester_name' => 'required|string|max:50',
-            'department' => 'nullable|string|max:50',
+            'department' => $options['department_rule'] ?? 'nullable|string|max:50',
             'is_duplicate' => 'nullable|integer',
             'registration_number' => 'nullable|string|max:100',
             'user_id' => 'required|integer',
@@ -2170,9 +2029,12 @@ class ReportController extends Controller
             ], 422);
         }
 
+        $label = $options['label'] ?? 'result certificate';
+        $caller = $options['caller'] ?? $functionName;
+
         try {
             $result = DB::select(
-                'SELECT public.fn_getreviewresulatdownload_inst(?::varchar, ?::varchar, ?::varchar, ?::varchar, ?::smallint, ?::varchar, ?::bigint, ?::int) AS data',
+                "SELECT public.{$functionName}(?::varchar, ?::varchar, ?::varchar, ?::varchar, ?::smallint, ?::varchar, ?::bigint, ?::int) AS data",
                 [
                     $instCode !== null && $instCode !== '' ? trim($instCode) : null,
                     trim($examYear),
@@ -2199,14 +2061,14 @@ class ReportController extends Controller
             if (json_last_error() !== JSON_ERROR_NONE) {
                 return response()->json([
                     'error' => true,
-                    'message' => 'Failed to parse review result certificate data from database.',
+                    'message' => "Failed to parse {$label} data from database.",
                 ], 500);
             }
 
             if (empty($data)) {
                 return response()->json([
                     'error' => false,
-                    'message' => 'No review result certificate data found.',
+                    'message' => "No {$label} data found.",
                     'data' => [],
                 ], 200);
             }
@@ -2252,7 +2114,7 @@ class ReportController extends Controller
             }
             unset($student);
 
-            $viewName = 'review-result-certificate';
+            $viewName = $options['view_name'] ?? 'result-certificate';
             $viewData = [
                 'students' => $studentsList,
                 'data' => count($studentsList) === 1 ? $studentsList[0] : $studentsList,
@@ -2264,13 +2126,17 @@ class ReportController extends Controller
 
             $regNo = $registrationNumber ?: ($studentsList[0]['registrationNumber'] ?? $studentsList[0]['st_reg_number'] ?? null);
             $sessionYr = $request->input('session', $examYear ?: ($studentsList[0]['session'] ?? $studentsList[0]['examYear'] ?? $studentsList[0]['exam_year'] ?? null));
+            $filePrefix = $options['file_prefix'] ?? '';
+            $defaultFilename = $options['default_filename'] ?? 'result_certificate.pdf';
 
             if (!empty($regNo) && count($studentsList) === 1) {
-                $fileName = !empty($sessionYr) ? "review_{$regNo}_{$sessionYr}.pdf" : "review_{$regNo}.pdf";
+                $fileName = !empty($sessionYr) ? "{$filePrefix}{$regNo}_{$sessionYr}.pdf" : "{$filePrefix}{$regNo}.pdf";
             } else {
-                $fileName = !empty($instCode) ? "review_{$instCode}_{$sessionYr}.pdf" : "review_result_certificate.pdf";
+                $fileName = !empty($instCode) ? "{$filePrefix}{$instCode}_{$sessionYr}.pdf" : $defaultFilename;
             }
 
+            // Single Dompdf call for all students — CSS is parsed once, not N times.
+            // The blade template uses only inline styles so selector matching is skipped entirely.
             $pdf = Pdf::loadView($viewName, $viewData)
                 ->setPaper('a4', 'portrait')
                 ->setOption([
@@ -2283,7 +2149,7 @@ class ReportController extends Controller
             return $pdf->stream($fileName);
 
         } catch (\Exception $e) {
-            Log::error('Error in reviewResultCertificateDownloadInst: ' . $e->getMessage());
+            Log::error("Error in {$caller}: " . $e->getMessage());
 
             return response()->json([
                 'error' => true,

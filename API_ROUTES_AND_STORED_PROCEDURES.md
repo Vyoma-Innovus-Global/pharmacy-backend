@@ -600,6 +600,8 @@ This document provides a comprehensive analysis of all API routes defined in [`r
 | `GET,POST` | `/api/reports/result-download-inst` | Stored Procedure / PostgreSQL Function | `fn_getresulatdownload_inst` | None (Uses Stored Procedure / Function) |
 | `GET,POST` | `/api/reports/result-certificate-download-inst` | Stored Procedure / PostgreSQL Function | `fn_getresulatdownload_inst` | None (Uses Stored Procedure / Function) |
 | `POST` | `/api/reports/review-result-download-inst` | Stored Procedure / PostgreSQL Function | `fn_getreviewresulatdownload_inst` | None (Uses Stored Procedure / Function) |
+| `GET,POST` | `/api/reports/rti-result-download-inst` | Stored Procedure / PostgreSQL Function | `fn_getrtiresulatdownload_inst` | None (Uses Stored Procedure / Function) |
+| `GET,POST` | `/api/rti-result-download-inst` | Stored Procedure / PostgreSQL Function | `fn_getrtiresulatdownload_inst` | None (Uses Stored Procedure / Function) |
 
 
 ### 📁 Module: `api/review`
