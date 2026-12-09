@@ -108,7 +108,7 @@
             if (!empty($student_image)) {
                 $parsed_path = parse_url($student_image, PHP_URL_PATH);
                 $clean_path = $parsed_path !== false ? ltrim($parsed_path, '/') : ltrim($student_image, '/');
-                $relative_path = preg_replace('#^storage/#', '', $clean_path);
+                $relative_path = preg_replace('#^.*?(?:public/)?storage/#', '', $clean_path);
 
                 $candidate_paths = [
                     public_path($clean_path),
@@ -121,7 +121,7 @@
                 ];
 
                 foreach ($candidate_paths as $c_path) {
-                    if (!empty($c_path) && file_exists($c_path) && is_file($c_path)) {
+                    if (!empty($c_path) && file_exists($c_path) && is_file($c_path) && is_readable($c_path)) {
                         $resolved_image_path = $c_path;
                         break;
                     }
@@ -140,9 +140,14 @@
 					<div class="right" style="margin-right:35px;margin-top:30px">
 					<div class="image-sign">
 						@if(!empty($resolved_image_path))
-							<img src="{{ $resolved_image_path }}" style="width: 97px; height: 131px; object-fit: cover;">
+							@php
+								$img_ext = strtolower(pathinfo($resolved_image_path, PATHINFO_EXTENSION)) ?: 'jpeg';
+								if ($img_ext === 'jpg') $img_ext = 'jpeg';
+								$img_data = 'data:image/' . $img_ext . ';base64,' . base64_encode(file_get_contents($resolved_image_path));
+							@endphp
+							<img src="{{ $img_data }}" style="width: 97px; height: 131px; object-fit: cover;">
 						@else
-							<img src="" style="width: 97px; height: 131px; object-fit: cover;">
+							<div style="width: 97px; height: 131px;"></div>
 						@endif
 
 					</div>
@@ -186,7 +191,12 @@
                     
             </div>
             <div>
-                <span style="margin-top: 8px;float:right;margin-right:110px"><img src="{{ public_path('assets/pharmacy-certi-sign.jpeg')}}" style="width:98px; height: 33px;"></span>
+                @if(file_exists(public_path('assets/pharmacy-certi-sign.jpeg')))
+                @php
+                    $sign_data = 'data:image/jpeg;base64,' . base64_encode(file_get_contents(public_path('assets/pharmacy-certi-sign.jpeg')));
+                @endphp
+                <span style="margin-top: 8px;float:right;margin-right:110px"><img src="{{ $sign_data }}" style="width:98px; height: 33px;"></span>
+                @endif
             </div>
             <div style="margin-top: 64px;display:flex;font-weight:bold;">            
                 <span style="margin-left:125px">

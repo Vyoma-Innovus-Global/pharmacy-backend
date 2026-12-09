@@ -1123,6 +1123,12 @@ class StudentController extends Controller
 
             }
 
+            $tempDir = is_writable(storage_path('framework/cache'))
+                ? storage_path('framework/cache')
+                : storage_path('framework/views');
+            config(['dompdf.options.temp_dir' => $tempDir]);
+            PDF::clearResolvedInstance('dompdf.wrapper');
+
             //dd($certificates);
             $pdf = PDF::loadView('registration-certificate', ['student' => $certificates])
                 ->setPaper('a4', 'landscape');
@@ -1179,6 +1185,12 @@ class StudentController extends Controller
             $savedFiles = [];
             ini_set('memory_limit', '1024M');
             ini_set('max_execution_time', 0);
+
+            $tempDir = is_writable(storage_path('framework/cache'))
+                ? storage_path('framework/cache')
+                : storage_path('framework/views');
+            config(['dompdf.options.temp_dir' => $tempDir]);
+            PDF::clearResolvedInstance('dompdf.wrapper');
 
             if ($certificate_type == 'original') {
                 if (!empty($issue_date)) {
@@ -1333,6 +1345,12 @@ class StudentController extends Controller
                         'certificate_type' => "original"
                     ];
                 }
+                $tempDir = is_writable(storage_path('framework/cache'))
+                    ? storage_path('framework/cache')
+                    : storage_path('framework/views');
+                config(['dompdf.options.temp_dir' => $tempDir]);
+                PDF::clearResolvedInstance('dompdf.wrapper');
+
                 $pdf = PDF::loadView('registration-certificate-single', [
                     'data' => $certificates
                 ])->setPaper('a4', 'portrait');
@@ -1342,11 +1360,17 @@ class StudentController extends Controller
                 return $pdf->stream($fileName);
             }
         } catch (\Exception $e) {
-            Log::error('Error generating certificate: ' . $e->getMessage());
+            Log::error('Error generating certificate: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString(),
+            ]);
 
             return response()->json([
                 'status' => 'error',
                 'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
             ], 500);
         }
     }
