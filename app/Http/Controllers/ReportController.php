@@ -1524,15 +1524,27 @@ class ReportController extends Controller
             'user_id',
             $request->input('userId', $request->input('p_userid'))
         );
+        $semester = $request->input(
+            'semester',
+            $request->input('p_semester')
+        );
+        $examYear = $request->input(
+            'exam_year',
+            $request->input('examYear', $request->input('p_examyear'))
+        );
 
         $validator = Validator::make([
             'registration_number' => $registrationNumber,
             'user_type_id' => $userTypeId,
             'user_id' => $userId,
+            'semester' => $semester,
+            'exam_year' => $examYear,
         ], [
             'registration_number' => 'required|string|max:50',
             'user_type_id' => 'required|integer',
             'user_id' => 'required|integer',
+            'semester' => 'required|string|max:50',
+            'exam_year' => 'required|string|max:20',
         ]);
 
         if ($validator->fails()) {
@@ -1544,11 +1556,13 @@ class ReportController extends Controller
 
         try {
             $result = DB::select(
-                'SELECT public.fn_getstudentmarksdetails(?::varchar, ?::int, ?::bigint) AS data',
+                'SELECT public.fn_getstudentmarksdetails(?::varchar, ?::int, ?::bigint, ?::varchar, ?::varchar) AS data',
                 [
                     trim($registrationNumber),
                     (int) $userTypeId,
                     (int) $userId,
+                    trim($semester),
+                    trim($examYear),
                 ]
             );
 
@@ -1616,15 +1630,27 @@ class ReportController extends Controller
             'user_id',
             $request->input('userId', $request->input('p_userid'))
         );
+        $semester = $request->input(
+            'semester',
+            $request->input('p_semester')
+        );
+        $examYear = $request->input(
+            'exam_year',
+            $request->input('examYear', $request->input('p_examyear'))
+        );
 
         $validator = Validator::make([
             'registration_number' => $registrationNumber,
             'user_type_id' => $userTypeId,
             'user_id' => $userId,
+            'semester' => $semester,
+            'exam_year' => $examYear,
         ], [
             'registration_number' => 'required|string|max:50',
             'user_type_id' => 'required|integer',
             'user_id' => 'required|integer',
+            'semester' => 'required|string|max:50',
+            'exam_year' => 'required|string|max:20',
         ]);
 
         if ($validator->fails()) {
