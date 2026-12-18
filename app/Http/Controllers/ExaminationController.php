@@ -2677,7 +2677,8 @@ class ExaminationController extends Controller
      *     @OA\RequestBody(
      *         required=false,
      *         @OA\JsonContent(
-     *             @OA\Property(property="code", type="string", example="JCG", description="Optional Examination Center Code to filter (e.g. DestinationInstName)")
+     *             @OA\Property(property="exam_year", type="string", example="2026", description="Examination year"),
+     *             @OA\Property(property="semester", type="string", example="1", description="Semester")
      *         )
      *     ),
      *     @OA\Response(
@@ -2712,15 +2713,20 @@ class ExaminationController extends Controller
      */
     public function getStudentCountInExaminationCenter(Request $request)
     {
-        $code = $request->input('code', $request->input('center_code', $request->input('p_code', $request->input('inst_code', $request->input('institute_code', $request->input('destination_inst_code', $request->input('destination_inst_name')))))));
+        $examYear = $request->input('exam_year', $request->input('p_exam_year'));
+        $semester = $request->input('semester', $request->input('p_semester'));
 
         Log::channel('daily')->info('[Examinations] fn_get_studentcountinexaminationcenter INPUT', [
-            'code' => $code,
-            'ip'   => $request->ip(),
+            'exam_year' => $examYear,
+            'semester'  => $semester,
+            'ip'        => $request->ip(),
         ]);
 
         try {
-            $result = DB::select('SELECT public.fn_get_studentcountinexaminationcenter() AS data');
+            $result = DB::select('SELECT public.fn_get_studentcountinexaminationcenter(?, ?) AS data', [
+                $examYear !== null ? (string) $examYear : null,
+                $semester !== null ? (string) $semester : null,
+            ]);
 
             $raw = $result[0]->data ?? null;
 
@@ -2750,21 +2756,6 @@ class ExaminationController extends Controller
             }
 
             $data = is_array($decoded) ? $decoded : [];
-
-            // If a specific code / destination center was requested, filter matching entries
-            if (!empty($code)) {
-                $trimmedCode = trim((string) $code);
-                $filtered = array_values(array_filter($data, function ($item) use ($trimmedCode) {
-                    if (!is_array($item)) return false;
-                    $destName = $item['DestinationInstName'] ?? ($item['destination_inst_name'] ?? ($item['DestinationInstCode'] ?? ($item['destination_inst_code'] ?? '')));
-                    return strcasecmp(trim((string) $destName), $trimmedCode) === 0;
-                }));
-
-                // If exact filter found matches, return filtered; otherwise return full dataset
-                if (!empty($filtered)) {
-                    $data = $filtered;
-                }
-            }
 
             Log::channel('daily')->info('[Examinations] fn_get_studentcountinexaminationcenter OUTPUT', [
                 'count' => count($data),
