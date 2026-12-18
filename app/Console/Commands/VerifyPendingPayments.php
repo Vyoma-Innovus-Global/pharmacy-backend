@@ -2,10 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Helpers\SafeLogger;
 use App\Http\Controllers\PaymentController;
 use Illuminate\Console\Command;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 
 class VerifyPendingPayments extends Command
 {
@@ -31,28 +31,48 @@ class VerifyPendingPayments extends Command
             'limit' => $this->option('limit'),
         ], static fn ($value) => $value !== null && $value !== '');
 
-        $response = $paymentController->getPendingPaymentDetails(
-            Request::create('/api/payment/pending-payment-details', 'GET', $parameters)
-        );
+        try {
+            $response = $paymentController->getPendingPaymentDetails(
+                Request::create('/api/payment/pending-payment-details', 'GET', $parameters)
+            );
+        } catch (\Throwable $e) {
+            SafeLogger::log('error', '[Payment Cron] Pending payment verification threw exception', [
+                'parameters' => $parameters,
+                'message' => $e->getMessage(),
+                'exception_class' => get_class($e),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+            $this->error($e->getMessage() ?: 'Pending payment verification failed.');
 
-        $payload = $response->getData(true);
+            return self::FAILURE;
+        }
+
+        $rawPayload = $response->getData(true);
+        $payload = is_array($rawPayload) ? $rawPayload : [];
         $context = [
             'status_code' => $response->getStatusCode(),
+            'total_pending' => $payload['total_pending'] ?? null,
             'processed' => $payload['processed'] ?? 0,
             'updated' => $payload['updated'] ?? 0,
             'failed' => $payload['failed'] ?? 0,
             'not_found' => $payload['not_found'] ?? 0,
+            'remaining' => $payload['remaining'] ?? null,
             'message' => $payload['message'] ?? null,
         ];
 
-        if ($response->getStatusCode() >= 400 || ($payload['error'] ?? true)) {
-            Log::channel('daily')->error('[Payment Cron] Pending payment verification failed', $context);
+        $hasError = $response->getStatusCode() >= 400
+            || ! isset($payload['error'])
+            || (bool) $payload['error'];
+
+        if ($hasError) {
+            SafeLogger::log('error', '[Payment Cron] Pending payment verification failed', $context);
             $this->error($payload['message'] ?? 'Pending payment verification failed.');
 
             return self::FAILURE;
         }
 
-        Log::channel('daily')->info('[Payment Cron] Pending payment verification completed', $context);
+        SafeLogger::log('info', '[Payment Cron] Pending payment verification completed', $context);
 
         $this->info(sprintf(
             'Processed: %d, updated: %d, failed: %d, not found: %d.',

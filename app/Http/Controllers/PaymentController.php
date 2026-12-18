@@ -10,6 +10,7 @@ use App\Models\PaymentTransaction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use App\Helpers\SafeLogger;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Validator;
 
@@ -2329,14 +2330,19 @@ public function getPaymentDetailsByTransNo(Request $request, $transactionNo = nu
 public function getPendingPaymentDetails(Request $request)
 {
     try {
-        Log::channel('daily')->info('[Payment] pending payment verification INPUT', [
+        $this->logPayment('info', '[Payment] pending payment verification INPUT', [
             'ip' => $request->ip(),
+            'order_id' => $request->input('order_id'),
+            'limit' => $request->input('limit'),
+            'running_in_console' => app()->runningInConsole(),
+            'user_agent' => substr((string) $request->userAgent(), 0, 255),
         ]);
 
         return $this->verifyPendingPayments($request);
     } catch (\Throwable $e) {
-        Log::channel('daily')->error('[Payment] getPendingPaymentDetails EXCEPTION', [
+        $this->logPayment('error', '[Payment] getPendingPaymentDetails EXCEPTION', [
             'message' => $e->getMessage(),
+            'exception_class' => get_class($e),
             'line' => $e->getLine(),
             'file' => $e->getFile(),
             'trace' => $e->getTraceAsString(),
@@ -2370,6 +2376,10 @@ public function verifyPendingPayments(Request $request)
     ]);
 
     if ($validator->fails()) {
+        $this->logPayment('warning', '[Payment] Pending payment validation failed', [
+            'errors' => $validator->errors()->toArray(),
+        ]);
+
         return response()->json([
             'error' => true,
             'message' => 'Validation failed.',
@@ -2382,10 +2392,27 @@ public function verifyPendingPayments(Request $request)
     $merchantId = trim((string) env('SBI_PAYMENT_MERCHANT_ID', env('SBI_MERCHANT_ID')));
 
     if ($merchantId === '') {
+        $this->logPayment('error', '[Payment] SBI merchant ID is not configured.');
+
         return response()->json([
             'error' => true,
             'message' => 'SBI merchant ID is not configured.',
         ], 500);
+    }
+
+    $isConsole = app()->runningInConsole();
+    $startedAt = microtime(true);
+    $httpBudgetSeconds = null;
+
+    if (! $isConsole) {
+        @set_time_limit(300);
+        $effectiveMaxExecutionTime = (int) ini_get('max_execution_time');
+        $safeIniBudget = $effectiveMaxExecutionTime > 0
+            ? max(15, $effectiveMaxExecutionTime - 10)
+            : 50;
+        $httpBudgetSeconds = ($limit === null && $orderId === '')
+            ? min($safeIniBudget, 50)
+            : $safeIniBudget;
     }
 
     try {
@@ -2396,8 +2423,14 @@ public function verifyPendingPayments(Request $request)
         );
 
         if ($pendingPayments instanceof \Illuminate\Http\JsonResponse) {
+            $this->logPayment('warning', '[Payment] fn_getpendingpaymentdetails returned non-array response', [
+                'status_code' => $pendingPayments->getStatusCode(),
+            ]);
+
             return $pendingPayments;
         }
+
+        $totalPending = count($pendingPayments);
 
         if ($orderId !== '') {
             $pendingPayments = array_values(array_filter(
@@ -2406,6 +2439,11 @@ public function verifyPendingPayments(Request $request)
             ));
 
             if ($pendingPayments === []) {
+                $this->logPayment('notice', '[Payment] Pending payment not found for order ID', [
+                    'order_id' => $orderId,
+                    'total_pending' => $totalPending,
+                ]);
+
                 return response()->json([
                     'error' => true,
                     'message' => 'Pending payment not found for the supplied order ID.',
@@ -2416,12 +2454,39 @@ public function verifyPendingPayments(Request $request)
             $pendingPayments = array_slice($pendingPayments, 0, $limit);
         }
 
+        $this->logPayment('info', '[Payment] fn_getpendingpaymentdetails RESULT', [
+            'total_pending' => $totalPending,
+            'batch_count' => count($pendingPayments),
+            'order_id' => $orderId ?: null,
+            'limit' => $limit,
+            'http_budget_seconds' => $httpBudgetSeconds,
+        ]);
+
         $results = [];
         $updated = 0;
         $failed = 0;
         $notFound = 0;
+        $stoppedEarly = false;
 
         foreach ($pendingPayments as $pendingPayment) {
+            $requestTimeout = 60;
+            if ($httpBudgetSeconds !== null) {
+                $remainingSeconds = $httpBudgetSeconds - (microtime(true) - $startedAt);
+                if ($remainingSeconds <= 5) {
+                    $stoppedEarly = true;
+                    $this->logPayment('warning', '[Payment] Stopping pending payment HTTP batch early to avoid timeout', [
+                        'processed' => count($results),
+                        'batch_count' => count($pendingPayments),
+                        'total_pending' => $totalPending,
+                        'elapsed_seconds' => round(microtime(true) - $startedAt, 2),
+                        'http_budget_seconds' => $httpBudgetSeconds,
+                    ]);
+                    break;
+                }
+
+                $requestTimeout = min(60, max(5, (int) floor($remainingSeconds)));
+            }
+
             $pendingOrderId = trim((string) ($pendingPayment['orderId'] ?? ''));
             $pendingAmount = (float) ($pendingPayment['txnAmount'] ?? 0);
 
@@ -2439,7 +2504,8 @@ public function verifyPendingPayments(Request $request)
                 $rawResponse = $this->getSbiPaymentStatus(
                     $merchantId,
                     $pendingOrderId,
-                    $pendingAmount
+                    $pendingAmount,
+                    $requestTimeout
                 );
 
                 if (! is_string($rawResponse) || trim($rawResponse) === '') {
@@ -2458,7 +2524,7 @@ public function verifyPendingPayments(Request $request)
                     ! hash_equals($merchantId, $responseMerchantId)
                     || ! hash_equals($pendingOrderId, $responseOrderId)
                 ) {
-                    Log::channel('daily')->warning('[Payment] SBI pending payment response mismatch', [
+                    $this->logPayment('warning', '[Payment] SBI pending payment response mismatch', [
                         'merchant_id' => [
                             'expected' => $merchantId,
                             'received' => $responseMerchantId,
@@ -2479,7 +2545,7 @@ public function verifyPendingPayments(Request $request)
                 if ($status === 'NO RECORDS FOUND' || $gatewayMessage === 'NO RECORDS FOUND') {
                     $notFound++;
 
-                    Log::channel('daily')->notice('[Payment] SBI has no record for pending payment', [
+                    $this->logPayment('notice', '[Payment] SBI has no record for pending payment', [
                         'order_id' => $pendingOrderId,
                         'requested_amount' => $pendingAmount,
                         'raw_response' => $rawResponse,
@@ -2523,7 +2589,7 @@ public function verifyPendingPayments(Request $request)
                     $responseCurrency !== 'INR'
                     || abs($pendingAmount - $responseAmount) > 0.01
                 ) {
-                    Log::channel('daily')->warning('[Payment] SBI pending payment amount or currency mismatch', [
+                    $this->logPayment('warning', '[Payment] SBI pending payment amount or currency mismatch', [
                         'order_id' => $pendingOrderId,
                         'amount' => [
                             'expected' => $pendingAmount,
@@ -2584,7 +2650,7 @@ public function verifyPendingPayments(Request $request)
                 ];
             } catch (\Throwable $exception) {
                 $failed++;
-                Log::channel('daily')->error('[Payment] SBI pending payment verification failed', [
+                $this->logPayment('error', '[Payment] SBI pending payment verification failed', [
                     'order_id' => $pendingOrderId,
                     'message' => $exception->getMessage(),
                 ]);
@@ -2597,19 +2663,41 @@ public function verifyPendingPayments(Request $request)
             }
         }
 
-        return response()->json([
-            'error' => false,
-            'message' => 'Pending payment verification completed.',
-            'processed' => count($pendingPayments),
+        $processed = count($results);
+        $remaining = max(0, $totalPending - $processed);
+
+        $this->logPayment('info', '[Payment] Pending payment verification COMPLETED', [
+            'total_pending' => $totalPending,
+            'processed' => $processed,
             'updated' => $updated,
             'failed' => $failed,
             'not_found' => $notFound,
+            'remaining' => $remaining,
+            'stopped_early' => $stoppedEarly,
+            'duration_seconds' => round(microtime(true) - $startedAt, 2),
+        ]);
+
+        return response()->json([
+            'error' => false,
+            'message' => $stoppedEarly
+                ? 'Pending payment verification partially completed within the HTTP time budget. Re-run or pass ?limit= to process remaining items.'
+                : 'Pending payment verification completed.',
+            'total_pending' => $totalPending,
+            'processed' => $processed,
+            'updated' => $updated,
+            'failed' => $failed,
+            'not_found' => $notFound,
+            'remaining' => $remaining,
+            'stopped_early' => $stoppedEarly,
             'data' => $results,
         ]);
     } catch (\Throwable $exception) {
-        Log::channel('daily')->error('[Payment] Pending payment batch verification failed', [
+        $this->logPayment('error', '[Payment] Pending payment batch verification failed', [
             'order_id' => $orderId ?: null,
             'message' => $exception->getMessage(),
+            'exception_class' => get_class($exception),
+            'file' => $exception->getFile(),
+            'line' => $exception->getLine(),
             'trace' => $exception->getTraceAsString(),
         ]);
 
@@ -2653,7 +2741,7 @@ private function parseSbiStatusResponse(string $response): array
     ];
 }
 
-private function getSbiPaymentStatus(string $merchantId, string $orderId, float $amount): string
+private function getSbiPaymentStatus(string $merchantId, string $orderId, float $amount, int $timeoutSeconds = 60): string
 {
     $url = env(
         'SBI_PAYMENT_STATUS_API',
@@ -2666,17 +2754,18 @@ private function getSbiPaymentStatus(string $merchantId, string $orderId, float 
         'merchantId' => $merchantId,
     ];
 
-    Log::channel('daily')->info('[Payment] SBI status query REQUEST', [
+    $this->logPayment('info', '[Payment] SBI status query REQUEST', [
         'url' => $url,
+        'timeout_seconds' => $timeoutSeconds,
         'payload' => $payload,
     ]);
 
     $response = Http::asForm()
-        ->connectTimeout(10)
-        ->timeout(60)
+        ->connectTimeout(min(10, $timeoutSeconds))
+        ->timeout($timeoutSeconds)
         ->post($url, $payload);
 
-    Log::channel('daily')->info('[Payment] SBI status query RESPONSE', [
+    $this->logPayment('info', '[Payment] SBI status query RESPONSE', [
         'order_id' => $orderId,
         'http_status' => $response->status(),
         'successful' => $response->successful(),
@@ -2722,7 +2811,8 @@ private function dbFunctionJsonResponse($raw, string $functionName)
         return $decoded;
     }
 
-    Log::channel('daily')->info(
+    $this->logPayment(
+        'info',
         "[Payment] {$functionName} OUTPUT",
         is_array($decoded) ? (array_is_list($decoded) ? ['data' => $decoded] : $decoded) : ['value' => $decoded]
     );
@@ -2733,6 +2823,8 @@ private function dbFunctionJsonResponse($raw, string $functionName)
 private function decodeDbFunctionJson($raw, string $functionName)
 {
     if ($raw === null) {
+        $this->logPayment('warning', "[Payment] {$functionName} returned null.");
+
         return response()->json([
             'error' => true,
             'message' => "No data returned from {$functionName}.",
@@ -2743,8 +2835,9 @@ private function decodeDbFunctionJson($raw, string $functionName)
     $decoded = is_string($raw) ? json_decode($raw, true) : (array) $raw;
 
     if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) {
-        Log::channel('daily')->error("[Payment] {$functionName} invalid JSON response", [
+        $this->logPayment('error', "[Payment] {$functionName} invalid JSON response", [
             'raw' => $raw,
+            'json_error' => json_last_error_msg(),
         ]);
 
         return response()->json([
@@ -2756,6 +2849,14 @@ private function decodeDbFunctionJson($raw, string $functionName)
     }
 
     return $decoded;
+}
+
+/**
+ * Write payment logs with channel fallbacks so log file permission errors never crash requests.
+ */
+private function logPayment(string $level, string $message, array $context = []): void
+{
+    SafeLogger::log($level, $message, $context);
 }
 
 private function countItems($value): int
