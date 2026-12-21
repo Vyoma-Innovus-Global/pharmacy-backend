@@ -1525,8 +1525,8 @@ class ReportController extends Controller
             $request->input('userId', $request->input('p_userid'))
         );
         $semester = $request->input(
-            'semester',
-            $request->input('p_semester')
+            'semester_name',
+             $request->input('semester', $request->input('p_semester'))
         );
         $examYear = $request->input(
             'exam_year',
@@ -1537,13 +1537,13 @@ class ReportController extends Controller
             'registration_number' => $registrationNumber,
             'user_type_id' => $userTypeId,
             'user_id' => $userId,
-            'semester' => $semester,
+            'semester_name' => $semester,
             'exam_year' => $examYear,
         ], [
             'registration_number' => 'required|string|max:50',
             'user_type_id' => 'required|integer',
             'user_id' => 'required|integer',
-            'semester' => 'required|string|max:50',
+            'semester_name' => 'required|string|max:50',
             'exam_year' => 'required|string|max:20',
         ]);
 

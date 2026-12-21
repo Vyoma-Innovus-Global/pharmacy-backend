@@ -29,17 +29,18 @@ use Illuminate\Support\Facades\Storage;
 class StudentController extends Controller
 {
     /**
-     * Get student details by username/mobile using PostgreSQL function.
+     * Get student details by username/mobile and aadhar number using PostgreSQL function.
      *
-     * Calls: public.fn_getstudentdetailsbyusername(p_username)
+     * Calls: public.fn_getstudentdetailsbyusername(p_username, p_aadharnumber)
      *
-     * GET  /student-details/by-username?username=8016605066
-     * POST /student-details/by-username  { "username": "8016605066" }
+     * GET  /student-details/by-username?username=8016605066&aadharnumber=123456789012
+     * POST /student-details/by-username  { "username": "8016605066", "aadharnumber": "123456789012" }
      */
     public function getByUsername(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'username' => 'required|string|max:100',
+            'username'     => 'required|string|max:100',
+            'aadharnumber' => 'nullable|string|max:100',
         ]);
 
         if ($validator->fails()) {
@@ -49,12 +50,13 @@ class StudentController extends Controller
             ], 422);
         }
 
-        $username = trim($request->input('username'));
+        $username     = trim($request->input('username'));
+        $aadharNumber = $request->filled('aadharnumber') ? trim($request->input('aadharnumber')) : null;
 
         try {
             $result = DB::select(
-                'SELECT public.fn_getstudentdetailsbyusername(?::varchar) AS data',
-                [$username]
+                'SELECT public.fn_getstudentdetailsbyusername(?::varchar, ?::varchar) AS data',
+                [$username, $aadharNumber]
             );
 
             if (empty($result)) {
