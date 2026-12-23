@@ -4394,10 +4394,11 @@ class ExaminationController extends Controller
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\JsonContent(
-     *             required={"exam_year", "semester", "inst_code"},
+     *             required={"exam_year", "semester", "inst_code", "subject_code"},
      *             @OA\Property(property="exam_year", type="string", example="2026", description="Exam Year (p_exam_year)"),
      *             @OA\Property(property="semester", type="string", example="Part-II", description="Semester / Part (p_semester)"),
      *             @OA\Property(property="inst_code", type="string", example="ADCP", description="Institute Code (p_instcode)"),
+     *             @OA\Property(property="subject_code", type="string", example="PH101", description="Subject Code (p_subjectcode)"),
      *             @OA\Property(property="user_id", type="integer", example=12, description="Admin/User ID (p_userid, optional)")
      *         )
      *     ),
@@ -4423,10 +4424,11 @@ class ExaminationController extends Controller
      */
     public function getTopSheetListByInst(Request $request)
     {
-        $examYear = $request->input('exam_year', $request->input('p_exam_year', $request->input('p_examyear', $request->input('examYear', $request->input('year')))));
-        $semester = $request->input('semester', $request->input('p_semester', $request->input('semester_id', $request->input('semesterId', $request->input('part_sem', $request->input('part_id', $request->input('part')))))));
-        $instCode = $request->input('inst_code', $request->input('p_instcode', $request->input('p_inst_code', $request->input('institute_code', $request->input('instCode', $request->input('instituteCode', $request->input('i_code', $request->input('institute'))))))));
-        $userId   = $request->input('user_id', $request->input('p_userid', $request->input('p_user_id', $request->input('userId', $request->input('admin_user_id', $request->input('adminUserId', $request->input('userid')))))));
+        $examYear    = $request->input('exam_year', $request->input('p_exam_year', $request->input('p_examyear', $request->input('examYear', $request->input('year')))));
+        $semester    = $request->input('semester', $request->input('p_semester', $request->input('semester_id', $request->input('semesterId', $request->input('part_sem', $request->input('part_id', $request->input('part')))))));
+        $instCode    = $request->input('inst_code', $request->input('p_instcode', $request->input('p_inst_code', $request->input('institute_code', $request->input('instCode', $request->input('instituteCode', $request->input('i_code', $request->input('institute'))))))));
+        $subjectCode = $request->input('subject_code', $request->input('p_subjectcode', $request->input('p_subject_code', $request->input('subjectCode', $request->input('sub_code')))));
+        $userId      = $request->input('user_id', $request->input('p_userid', $request->input('p_user_id', $request->input('userId', $request->input('admin_user_id', $request->input('adminUserId', $request->input('userid')))))));
 
         if (empty($userId)) {
             try {
@@ -4440,13 +4442,15 @@ class ExaminationController extends Controller
         }
 
         $validator = Validator::make([
-            'exam_year' => $examYear,
-            'semester'  => $semester,
-            'inst_code' => $instCode,
+            'exam_year'    => $examYear,
+            'semester'     => $semester,
+            'inst_code'    => $instCode,
+            'subject_code' => $subjectCode,
         ], [
-            'exam_year' => 'required|string|max:20',
-            'semester'  => 'required|string|max:50',
-            'inst_code' => 'required|string|max:50',
+            'exam_year'    => 'required|string|max:20',
+            'semester'     => 'required|string|max:50',
+            'inst_code'    => 'required|string|max:50',
+            'subject_code' => 'required|string|max:50',
         ]);
 
         if ($validator->fails()) {
@@ -4459,23 +4463,25 @@ class ExaminationController extends Controller
             ], 422);
         }
 
-        $examYear = (string) trim($examYear);
-        $semester = (string) trim($semester);
-        $instCode = (string) trim($instCode);
-        $userId   = (int) $userId;
+        $examYear    = (string) trim($examYear);
+        $semester    = (string) trim($semester);
+        $instCode    = (string) trim($instCode);
+        $subjectCode = (string) trim($subjectCode);
+        $userId      = (int) $userId;
 
         Log::channel('daily')->info('[Examinations] fn_admin_gettopsheetlistbyinst INPUT', [
-            'exam_year' => $examYear,
-            'semester'  => $semester,
-            'inst_code' => $instCode,
-            'user_id'   => $userId,
-            'ip'        => $request->ip(),
+            'exam_year'    => $examYear,
+            'semester'     => $semester,
+            'inst_code'    => $instCode,
+            'subject_code' => $subjectCode,
+            'user_id'      => $userId,
+            'ip'           => $request->ip(),
         ]);
 
         try {
             $result = DB::select(
-                'SELECT public.fn_admin_gettopsheetlistbyinst(?::varchar, ?::varchar, ?::varchar, ?::bigint) AS data',
-                [$examYear, $semester, $instCode, $userId]
+                'SELECT public.fn_admin_gettopsheetlistbyinst(?::varchar, ?::varchar, ?::varchar, ?::varchar, ?::bigint) AS data',
+                [$examYear, $semester, $instCode, $subjectCode, $userId]
             );
 
             if (empty($result)) {
@@ -4509,11 +4515,12 @@ class ExaminationController extends Controller
             }
 
             Log::channel('daily')->info('[Examinations] fn_admin_gettopsheetlistbyinst OUTPUT', [
-                'exam_year' => $examYear,
-                'semester'  => $semester,
-                'inst_code' => $instCode,
-                'user_id'   => $userId,
-                'result'    => $decoded,
+                'exam_year'    => $examYear,
+                'semester'     => $semester,
+                'inst_code'    => $instCode,
+                'subject_code' => $subjectCode,
+                'user_id'      => $userId,
+                'result'       => $decoded,
             ]);
 
             return response()->json([
