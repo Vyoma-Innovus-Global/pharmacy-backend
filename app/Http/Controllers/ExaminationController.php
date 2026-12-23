@@ -4191,9 +4191,10 @@ class ExaminationController extends Controller
      */
     public function updateExamAttendanceStatusByInst(Request $request)
     {
-        $examYear = $request->input('exam_year', $request->input('p_examyear', $request->input('p_exam_year', $request->input('examYear', $request->input('year')))));
-        $semester = $request->input('semester', $request->input('p_semester', $request->input('semester_id', $request->input('semesterId', $request->input('part_sem', $request->input('part_id', $request->input('part')))))));
-        $userId   = $request->input('user_id', $request->input('p_userid', $request->input('p_user_id', $request->input('userId', $request->input('admin_user_id', $request->input('adminUserId', $request->input('userid')))))));
+        $examYear    = $request->input('exam_year', $request->input('p_examyear', $request->input('p_exam_year', $request->input('examYear', $request->input('year')))));
+        $semester    = $request->input('semester', $request->input('p_semester', $request->input('semester_id', $request->input('semesterId', $request->input('part_sem', $request->input('part_id', $request->input('part')))))));
+        $subjectCode = $request->input('subject_code', $request->input('p_subjectcode', $request->input('p_subject_code', $request->input('subjectCode', $request->input('sub_code')))));
+        $userId      = $request->input('user_id', $request->input('p_userid', $request->input('p_user_id', $request->input('userId', $request->input('admin_user_id', $request->input('adminUserId', $request->input('userid')))))));
 
         if (empty($userId)) {
             try {
@@ -4211,30 +4212,35 @@ class ExaminationController extends Controller
 
         if ($isBatch) {
             $validator = Validator::make([
-                'exam_year' => $examYear,
-                'semester'  => $semester,
-                'students'  => $studentsList,
+                'exam_year'    => $examYear,
+                'semester'     => $semester,
+                'subject_code' => $subjectCode,
+                'students'     => $studentsList,
             ], [
-                'exam_year'            => 'required|string|max:20',
-                'semester'             => 'required|string|max:50',
-                'students'             => 'required|array|min:1',
-                'students.*.student_id'=> 'required|numeric',
-                'students.*.status'    => 'required|string|max:20',
+                'exam_year'               => 'required|string|max:20',
+                'semester'                => 'required|string|max:50',
+                'subject_code'            => 'nullable|string|max:50',
+                'students'                => 'required|array|min:1',
+                'students.*.student_id'   => 'required|numeric',
+                'students.*.status'       => 'required|string|max:20',
+                'students.*.subject_code' => 'nullable|string|max:50',
             ]);
         } else {
             $studentId = $request->input('student_id', $request->input('p_studentid', $request->input('p_student_id', $request->input('studentId', $request->input('id')))));
             $status    = $request->input('status', $request->input('p_status', $request->input('attendence_status', $request->input('attendance_status', $request->input('attendenceStatus', $request->input('attendanceStatus'))))));
 
             $validator = Validator::make([
-                'exam_year'  => $examYear,
-                'semester'   => $semester,
-                'student_id' => $studentId,
-                'status'     => $status,
+                'exam_year'    => $examYear,
+                'semester'     => $semester,
+                'student_id'   => $studentId,
+                'status'       => $status,
+                'subject_code' => $subjectCode,
             ], [
-                'exam_year'  => 'required|string|max:20',
-                'semester'   => 'required|string|max:50',
-                'student_id' => 'required|numeric',
-                'status'     => 'required|string|max:20',
+                'exam_year'    => 'required|string|max:20',
+                'semester'     => 'required|string|max:50',
+                'student_id'   => 'required|numeric',
+                'status'       => 'required|string|max:20',
+                'subject_code' => 'required|string|max:50',
             ]);
         }
 
@@ -4248,9 +4254,10 @@ class ExaminationController extends Controller
             ], 422);
         }
 
-        $examYear = (string) trim($examYear);
-        $semester = (string) trim($semester);
-        $userId   = (int) $userId;
+        $examYear    = (string) trim($examYear);
+        $semester    = (string) trim($semester);
+        $subjectCode = (string) trim($subjectCode ?? '');
+        $userId      = (int) $userId;
 
         try {
             if ($isBatch) {
@@ -4259,20 +4266,22 @@ class ExaminationController extends Controller
                 $failedCount = 0;
 
                 foreach ($studentsList as $item) {
-                    $sId   = isset($item['student_id']) ? (int) $item['student_id'] : (isset($item['studentId']) ? (int) $item['studentId'] : (int) ($item['id'] ?? 0));
-                    $sStat = isset($item['status']) ? (string) trim($item['status']) : (isset($item['attendenceStatus']) ? (string) trim($item['attendenceStatus']) : (string) trim($item['attendanceStatus'] ?? ''));
+                    $sId      = isset($item['student_id']) ? (int) $item['student_id'] : (isset($item['studentId']) ? (int) $item['studentId'] : (int) ($item['id'] ?? 0));
+                    $sStat    = isset($item['status']) ? (string) trim($item['status']) : (isset($item['attendenceStatus']) ? (string) trim($item['attendenceStatus']) : (string) trim($item['attendanceStatus'] ?? ''));
+                    $sSubCode = isset($item['subject_code']) ? (string) trim($item['subject_code']) : (isset($item['subjectCode']) ? (string) trim($item['subjectCode']) : (isset($item['p_subjectcode']) ? (string) trim($item['p_subjectcode']) : $subjectCode));
 
                     Log::channel('daily')->info('[Examinations] fn_updateexamattendencestatusbyinst BATCH ITEM', [
-                        'exam_year'  => $examYear,
-                        'semester'   => $semester,
-                        'student_id' => $sId,
-                        'status'     => $sStat,
-                        'user_id'    => $userId,
+                        'exam_year'    => $examYear,
+                        'semester'     => $semester,
+                        'student_id'   => $sId,
+                        'status'       => $sStat,
+                        'subject_code' => $sSubCode,
+                        'user_id'      => $userId,
                     ]);
 
                     $res = DB::select(
-                        'SELECT public.fn_updateexamattendencestatusbyinst(?::varchar, ?::varchar, ?::bigint, ?::varchar, ?::bigint) AS result',
-                        [$examYear, $semester, $sId, $sStat, $userId]
+                        'SELECT public.fn_updateexamattendencestatusbyinst(?::varchar, ?::varchar, ?::bigint, ?::varchar, ?::varchar, ?::bigint) AS result',
+                        [$examYear, $semester, $sId, $sStat, $sSubCode, $userId]
                     );
 
                     $raw = $res[0]->result ?? $res[0]->data ?? null;
@@ -4286,9 +4295,10 @@ class ExaminationController extends Controller
                     }
 
                     $results[] = [
-                        'student_id' => $sId,
-                        'status'     => $sStat,
-                        'result'     => $decoded,
+                        'student_id'   => $sId,
+                        'status'       => $sStat,
+                        'subject_code' => $sSubCode,
+                        'result'       => $decoded,
                     ];
                 }
 
@@ -4309,17 +4319,18 @@ class ExaminationController extends Controller
                 $status    = (string) trim($status);
 
                 Log::channel('daily')->info('[Examinations] fn_updateexamattendencestatusbyinst SINGLE INPUT', [
-                    'exam_year'  => $examYear,
-                    'semester'   => $semester,
-                    'student_id' => $studentId,
-                    'status'     => $status,
-                    'user_id'    => $userId,
-                    'ip'         => $request->ip(),
+                    'exam_year'    => $examYear,
+                    'semester'     => $semester,
+                    'student_id'   => $studentId,
+                    'status'       => $status,
+                    'subject_code' => $subjectCode,
+                    'user_id'      => $userId,
+                    'ip'           => $request->ip(),
                 ]);
 
                 $res = DB::select(
-                    'SELECT public.fn_updateexamattendencestatusbyinst(?::varchar, ?::varchar, ?::bigint, ?::varchar, ?::bigint) AS result',
-                    [$examYear, $semester, $studentId, $status, $userId]
+                    'SELECT public.fn_updateexamattendencestatusbyinst(?::varchar, ?::varchar, ?::bigint, ?::varchar, ?::varchar, ?::bigint) AS result',
+                    [$examYear, $semester, $studentId, $status, $subjectCode, $userId]
                 );
 
                 $raw = $res[0]->result ?? $res[0]->data ?? null;
