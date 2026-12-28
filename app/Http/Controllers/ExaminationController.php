@@ -4239,7 +4239,7 @@ class ExaminationController extends Controller
                 'exam_year'    => 'required|string|max:20',
                 'semester'     => 'required|string|max:50',
                 'student_id'   => 'required|numeric',
-                'status'       => 'required|string|max:20',
+                'status'       => 'nullable|string|max:20',
                 'subject_code' => 'required|string|max:50',
             ]);
         }
