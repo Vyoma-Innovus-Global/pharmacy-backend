@@ -4716,4 +4716,336 @@ class ExaminationController extends Controller
         }
     }
 
+    /**
+     * Get RTI subject list by student ID, exam year, and semester.
+     * Calls public.fn_getrtisubjectlistbystudentid(p_student_id BIGINT, p_exam_year VARCHAR, p_semester VARCHAR)
+     */
+    public function getRtiSubjectListByStudentId(Request $request)
+    {
+        $studentId = $request->input('student_id', $request->input('p_student_id', $request->input('studentId')));
+        $examYear  = $request->input('exam_year', $request->input('p_exam_year', $request->input('examYear')));
+        $semester  = $request->input('semester', $request->input('p_semester'));
+
+        $validator = Validator::make([
+            'student_id' => $studentId,
+            'exam_year'  => $examYear,
+            'semester'   => $semester,
+        ], [
+            'student_id' => 'required|numeric',
+            'exam_year'  => 'required|string|max:20',
+            'semester'   => 'required|string|max:50',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'version' => '1.0',
+                'status'  => 1,
+                'message' => 'Validation failed: ' . $validator->errors()->first(),
+                'errors'  => $validator->errors(),
+                'data'    => null,
+            ], 422);
+        }
+
+        $studentId = (int) $studentId;
+        $examYear  = (string) trim($examYear);
+        $semester  = (string) trim($semester);
+
+        try {
+            $result = DB::select(
+                'SELECT public.fn_getrtisubjectlistbystudentid(?::bigint, ?::varchar, ?::varchar) AS data',
+                [$studentId, $examYear, $semester]
+            );
+
+            if (empty($result)) {
+                return response()->json([
+                    'version' => '1.0',
+                    'status'  => 0,
+                    'message' => 'No subjects found for this student.',
+                    'count'   => 0,
+                    'data'    => [],
+                ], 200);
+            }
+
+            $subjects = [];
+
+            foreach ($result as $row) {
+                $raw = $row->data ?? null;
+
+                if ($raw === null) {
+                    continue;
+                }
+
+                $decoded = is_string($raw) ? json_decode($raw, true) : (array) $raw;
+
+                if (is_string($raw) && json_last_error() !== JSON_ERROR_NONE) {
+                    Log::channel('daily')->error('[Examinations] fn_getrtisubjectlistbystudentid JSON decode error', [
+                        'error' => json_last_error_msg(),
+                        'raw'   => $raw,
+                    ]);
+
+                    return response()->json([
+                        'version' => '1.0',
+                        'status'  => 3,
+                        'message' => 'Failed to parse database response.',
+                        'data'    => null,
+                    ], 500);
+                }
+
+                if (is_array($decoded) && array_is_list($decoded)) {
+                    $subjects = array_merge($subjects, $decoded);
+                } elseif (is_array($decoded)) {
+                    $subjects[] = $decoded;
+                }
+            }
+
+            if (!empty($subjects) && isset($subjects[0]['errorcode']) && (int) $subjects[0]['errorcode'] === 2) {
+                return response()->json([
+                    'version' => '1.0',
+                    'status'  => 1,
+                    'message' => 'This student is not eligible for the selected exam year and semester.',
+                    'count'   => 0,
+                    'data'    => [],
+                ], 200);
+            }
+
+            Log::channel('daily')->info('[Examinations] fn_getrtisubjectlistbystudentid OUTPUT', [
+                'student_id' => $studentId,
+                'exam_year'  => $examYear,
+                'semester'   => $semester,
+                'count'      => count($subjects),
+            ]);
+
+            return response()->json([
+                'version' => '1.0',
+                'status'  => 0,
+                'message' => count($subjects) > 0 ? 'Subject list fetched successfully' : 'No subjects found for this student.',
+                'count'   => count($subjects),
+                'data'    => $subjects,
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::channel('daily')->error('[Examinations] fn_getrtisubjectlistbystudentid EXCEPTION', [
+                'message' => $e->getMessage(),
+                'line'    => $e->getLine(),
+                'file'    => $e->getFile(),
+            ]);
+
+            return response()->json([
+                'version' => '1.0',
+                'status'  => 3,
+                'message' => 'An error occurred while fetching subject list: ' . $e->getMessage(),
+                'data'    => null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Save RTI subject document details.
+     * Calls public.fn_save_rtisubject(p_docid BIGINT, p_subjectcode VARCHAR, p_examyear VARCHAR, p_subjectdocument VARCHAR, p_semester VARCHAR, p_studentid BIGINT)
+     */
+    public function saveRtiSubject(Request $request)
+    {
+        $docId           = $request->input('doc_id', $request->input('p_docid', $request->input('docId')));
+        $subjectCode     = $request->input('subject_code', $request->input('p_subjectcode', $request->input('subjectCode')));
+        $examYear        = $request->input('exam_year', $request->input('p_examyear', $request->input('examYear')));
+        $subjectDocument = $request->input('subject_document', $request->input('p_subjectdocument', $request->input('subjectDocument')));
+        $semester        = $request->input('semester', $request->input('p_semester'));
+        $studentId       = $request->input('student_id', $request->input('p_studentid', $request->input('studentId')));
+
+        $validator = Validator::make([
+            'doc_id'           => $docId,
+            'subject_code'     => $subjectCode,
+            'exam_year'        => $examYear,
+            'subject_document' => $subjectDocument,
+            'semester'         => $semester,
+            'student_id'       => $studentId,
+        ], [
+            'doc_id'           => 'required|numeric',
+            'subject_code'     => 'required|string|max:50',
+            'exam_year'        => 'required|string|max:20',
+            'subject_document' => 'required|string',
+            'semester'         => 'required|string|max:50',
+            'student_id'       => 'required|numeric',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'version' => '1.0',
+                'status'  => 1,
+                'message' => 'Validation failed: ' . $validator->errors()->first(),
+                'errors'  => $validator->errors(),
+                'data'    => null,
+            ], 422);
+        }
+
+        $docId           = (int) $docId;
+        $subjectCode     = (string) trim($subjectCode);
+        $examYear        = (string) trim($examYear);
+        $subjectDocument = (string) trim($subjectDocument);
+        $semester        = (string) trim($semester);
+        $studentId       = (int) $studentId;
+
+        try {
+            $result = DB::select(
+                'SELECT public.fn_save_rtisubject(?::bigint, ?::varchar, ?::varchar, ?::varchar, ?::varchar, ?::bigint) AS data',
+                [$docId, $subjectCode, $examYear, $subjectDocument, $semester, $studentId]
+            );
+
+            $raw = $result[0]->data ?? null;
+            $decoded = is_string($raw) ? json_decode($raw, true) : (is_null($raw) ? null : (array) $raw);
+
+            if (is_string($raw) && json_last_error() !== JSON_ERROR_NONE) {
+                $decoded = $raw;
+            }
+
+            Log::channel('daily')->info('[Examinations] fn_save_rtisubject OUTPUT', [
+                'doc_id'       => $docId,
+                'subject_code' => $subjectCode,
+                'exam_year'    => $examYear,
+                'semester'     => $semester,
+                'student_id'   => $studentId,
+                'result'       => $decoded,
+            ]);
+
+            return response()->json([
+                'version' => '1.0',
+                'status'  => 0,
+                'message' => 'RTI subject saved successfully',
+                'data'    => $decoded,
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::channel('daily')->error('[Examinations] fn_save_rtisubject EXCEPTION', [
+                'message' => $e->getMessage(),
+                'line'    => $e->getLine(),
+                'file'    => $e->getFile(),
+            ]);
+
+            return response()->json([
+                'version' => '1.0',
+                'status'  => 3,
+                'message' => 'An error occurred while saving RTI subject: ' . $e->getMessage(),
+                'data'    => null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Get RTI subject details by student ID, subject code, exam year, and semester.
+     * Calls public.fn_getrtisubjectdetilstbystudentid(p_student_id BIGINT, p_subject_code VARCHAR, p_exam_year VARCHAR, p_semester VARCHAR)
+     */
+    public function getRtiSubjectDetailsByStudentId(Request $request)
+    {
+        $studentId   = $request->input('student_id', $request->input('p_student_id', $request->input('studentId')));
+        $subjectCode = $request->input('subject_code', $request->input('p_subject_code', $request->input('subjectCode')));
+        $examYear    = $request->input('exam_year', $request->input('p_exam_year', $request->input('examYear')));
+        $semester    = $request->input('semester', $request->input('p_semester'));
+
+        $validator = Validator::make([
+            'student_id'   => $studentId,
+            'subject_code' => $subjectCode,
+            'exam_year'    => $examYear,
+            'semester'     => $semester,
+        ], [
+            'student_id'   => 'required|numeric',
+            'subject_code' => 'required|string|max:50',
+            'exam_year'    => 'required|string|max:20',
+            'semester'     => 'required|string|max:50',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'version' => '1.0',
+                'status'  => 1,
+                'message' => 'Validation failed: ' . $validator->errors()->first(),
+                'errors'  => $validator->errors(),
+                'data'    => null,
+            ], 422);
+        }
+
+        $studentId   = (int) $studentId;
+        $subjectCode = (string) trim($subjectCode);
+        $examYear    = (string) trim($examYear);
+        $semester    = (string) trim($semester);
+
+        try {
+            $result = DB::select(
+                'SELECT public.fn_getrtisubjectdetilstbystudentid(?::bigint, ?::varchar, ?::varchar, ?::varchar) AS data',
+                [$studentId, $subjectCode, $examYear, $semester]
+            );
+
+            if (empty($result)) {
+                return response()->json([
+                    'version' => '1.0',
+                    'status'  => 0,
+                    'message' => 'No RTI subject details found for this student.',
+                    'count'   => 0,
+                    'data'    => [],
+                ], 200);
+            }
+
+            $details = [];
+
+            foreach ($result as $row) {
+                $raw = $row->data ?? null;
+
+                if ($raw === null) {
+                    continue;
+                }
+
+                $decoded = is_string($raw) ? json_decode($raw, true) : (array) $raw;
+
+                if (is_string($raw) && json_last_error() !== JSON_ERROR_NONE) {
+                    Log::channel('daily')->error('[Examinations] fn_getrtisubjectdetilstbystudentid JSON decode error', [
+                        'error' => json_last_error_msg(),
+                        'raw'   => $raw,
+                    ]);
+
+                    return response()->json([
+                        'version' => '1.0',
+                        'status'  => 3,
+                        'message' => 'Failed to parse database response.',
+                        'data'    => null,
+                    ], 500);
+                }
+
+                if (is_array($decoded) && array_is_list($decoded)) {
+                    $details = array_merge($details, $decoded);
+                } elseif (is_array($decoded)) {
+                    $details[] = $decoded;
+                }
+            }
+
+            Log::channel('daily')->info('[Examinations] fn_getrtisubjectdetilstbystudentid OUTPUT', [
+                'student_id'   => $studentId,
+                'subject_code' => $subjectCode,
+                'exam_year'    => $examYear,
+                'semester'     => $semester,
+                'count'        => count($details),
+            ]);
+
+            return response()->json([
+                'version' => '1.0',
+                'status'  => 0,
+                'message' => count($details) > 0 ? 'RTI subject details fetched successfully' : 'No RTI subject details found for this student.',
+                'count'   => count($details),
+                'data'    => $details,
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::channel('daily')->error('[Examinations] fn_getrtisubjectdetilstbystudentid EXCEPTION', [
+                'message' => $e->getMessage(),
+                'line'    => $e->getLine(),
+                'file'    => $e->getFile(),
+            ]);
+
+            return response()->json([
+                'version' => '1.0',
+                'status'  => 3,
+                'message' => 'An error occurred while fetching RTI subject details: ' . $e->getMessage(),
+                'data'    => null,
+            ], 500);
+        }
+    }
+
 }

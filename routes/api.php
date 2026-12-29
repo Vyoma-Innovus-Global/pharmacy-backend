@@ -290,6 +290,9 @@ Route::prefix('examinations')->middleware('authenticate')->group(function () {
     Route::post('/admit-card-with-routine', [ExaminationController::class, 'getAdmitCardWithRoutine']);
     Route::post('/get-admitcard-with-routine', [ExaminationController::class, 'getAdmitCardWithRoutine']);
     Route::post('/admin-get-student-admit-card-routine', [ExaminationController::class, 'getAdmitCardWithRoutine']);
+    Route::post('/get-rti-subject-list-by-student-id', [ExaminationController::class, 'getRtiSubjectListByStudentId']);
+    Route::post('/save-rti-subject', [ExaminationController::class, 'saveRtiSubject']);
+    Route::post('/get-rti-subject-details-by-student-id', [ExaminationController::class, 'getRtiSubjectDetailsByStudentId']);
     Route::get('/get-admit-card-details', [ExaminationController::class, 'getAdmitCardDetails']);
     Route::get('/admit-card-details', [ExaminationController::class, 'getAdmitCardDetails']);
     Route::get('/get-admitcard-details', [ExaminationController::class, 'getAdmitCardDetails']);
@@ -526,6 +529,9 @@ Route::prefix('admin')->middleware('authenticate')->group(function () {
     Route::post('/admit-card-with-routine', [ExaminationController::class, 'getAdmitCardWithRoutine']);
     Route::post('/get-admitcard-with-routine', [ExaminationController::class, 'getAdmitCardWithRoutine']);
     Route::post('/admin-get-student-admit-card-routine', [ExaminationController::class, 'getAdmitCardWithRoutine']);
+    Route::post('/get-rti-subject-list-by-student-id', [ExaminationController::class, 'getRtiSubjectListByStudentId']);
+    Route::post('/save-rti-subject', [ExaminationController::class, 'saveRtiSubject']);
+    Route::post('/get-rti-subject-details-by-student-id', [ExaminationController::class, 'getRtiSubjectDetailsByStudentId']);
     Route::post('/designations', [AdminDesignationController::class, 'getAllDesignations']);
     Route::post('/semesters', [AdminSemesterController::class, 'getAllSemesters']);
     Route::post('/subject-categories', [AdminSubjectCategoryController::class, 'getAllSubjectCategories']);
