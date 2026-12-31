@@ -1829,6 +1829,132 @@ public function generateStudentReviewOrderId(Request $request)
     }
 }
 
+public function generateRtiStudentOrderId(Request $request)
+{
+    $studentId = $request->input('student_id', $request->input('studentId', $request->input('p_student_id')));
+    $subjectCodes = $request->input(
+        'subject_code',
+        $request->input('subject_codes', $request->input('subjectCode', $request->input('subjectcode', $request->input('p_subjectcode'))))
+    );
+    $semester = $request->input('semester', $request->input('part_sem', $request->input('p_semester')));
+    $examYear = $request->input('exam_year', $request->input('examYear', $request->input('p_exam_year')));
+
+    $validator = Validator::make([
+        'student_id' => $studentId,
+        'subject_code' => $subjectCodes,
+        'semester' => $semester,
+        'exam_year' => $examYear,
+    ], [
+        'student_id' => 'required|integer',
+        'subject_code' => 'required|array|min:1',
+        'subject_code.*' => 'required|string|max:50',
+        'semester' => 'required|string|max:50',
+        'exam_year' => 'required|string|max:20',
+    ]);
+
+    if ($validator->fails()) {
+        return response()->json([
+            'error' => true,
+            'message' => 'Validation failed.',
+            'data' => $validator->errors(),
+        ], 422);
+    }
+
+    Log::channel('daily')->info('[Payment] fn_rtistudent_generateorderid INPUT', [
+        'student_id' => $studentId,
+        'subject_code' => $subjectCodes,
+        'semester' => $semester,
+        'exam_year' => $examYear,
+        'ip' => $request->ip(),
+    ]);
+
+    try {
+        $cleanedSubjects = array_map(fn($code) => trim((string) $code), $subjectCodes);
+        $pgSubjectArray = '{' . implode(',', array_map(
+            fn($code) => '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $code) . '"',
+            $cleanedSubjects
+        )) . '}';
+
+        $result = DB::select(
+            'SELECT public.fn_rtistudent_generateorderid(?::bigint, ?::varchar[], ?::varchar, ?::varchar) AS data',
+            [
+                (int) $studentId,
+                $pgSubjectArray,
+                trim((string) $semester),
+                trim((string) $examYear),
+            ]
+        );
+
+        $payload = $this->decodeDbFunctionJson($result[0]->data ?? null, 'fn_rtistudent_generateorderid');
+
+        if ($payload instanceof \Illuminate\Http\JsonResponse) {
+            return $payload;
+        }
+
+        if (isset($payload['status']) && $payload['status'] === false) {
+            return response()->json([
+                'status' => false,
+                'error' => true,
+                'message' => $payload['message'] ?? 'Failed to generate RTI student order id.',
+            ], 400);
+        }
+
+        $merchantId = env('SBI_MERCHANT_ID');
+        $actionUrl = env('SBI_PAYMENT_API');
+        $paymentKey = env('SBI_PAYMENT_KEY');
+        $orderId = $payload['order_id'] ?? $payload['orderId'] ?? null;
+        $paymentAmount = $payload['payment_amount'] ?? $payload['amount'] ?? null;
+        $requestParameter = $payload['requestParameter']
+            ?? $payload['request_parameter']
+            ?? $payload['paymentData']
+            ?? $payload['payment_data']
+            ?? null;
+
+        if (!$requestParameter && $merchantId && $orderId && $paymentAmount !== null) {
+            $baseUrl = rtrim(env('APP_URL'), '/') . '/student-payment/';
+            $successUrl = "{$baseUrl}success";
+            $failUrl = "{$baseUrl}fail";
+            $marId = '5';
+            $subjectList = implode(',', array_map(fn($code) => trim((string) $code), $subjectCodes));
+            $otherData = $payload['other_data']
+                ?? $payload['otherData']
+                ?? "{$studentId}_{$subjectList}_{$semester}_{$examYear}";
+
+            $requestParameter = "{$merchantId}|DOM|IN|INR|{$paymentAmount}|{$otherData}|{$successUrl}|{$failUrl}|SBIEPAY|{$orderId}|{$marId}|NB|ONLINE|ONLINE,pWhMnIEMc4q6hKdi2Fx50Ii8CKAoSIqv9ScSpwuMHM4=";
+        }
+
+        $payload['encryptTrans'] = ($paymentKey && $requestParameter)
+            ? sbiEncrypt($requestParameter)
+            : ($payload['encryptTrans'] ?? $payload['EncryptTrans'] ?? $payload['transaction_id'] ?? null);
+        $payload['merchIdVal'] = $merchantId;
+        $payload['actionUrl'] = $actionUrl;
+        $payload['gatewaySubmitUrl'] = rtrim(env('APP_URL'), '/') . '/student-payment/submit';
+        $payload['payment_api'] = $actionUrl;
+        $payload['merchant_id'] = $merchantId;
+
+        Log::channel('daily')->info('[Payment] fn_rtistudent_generateorderid OUTPUT', [
+            'order_id' => $orderId,
+            'payment_amount' => $paymentAmount,
+            'merchant_id' => $merchantId,
+            'action_url' => $actionUrl,
+            'encrypted_length' => strlen((string) $payload['encryptTrans']),
+        ]);
+
+        return response()->json($payload, 200);
+    } catch (\Exception $e) {
+        Log::channel('daily')->error('[Payment] fn_rtistudent_generateorderid EXCEPTION', [
+            'message' => $e->getMessage(),
+            'line' => $e->getLine(),
+            'file' => $e->getFile(),
+        ]);
+
+        return response()->json([
+            'error' => true,
+            'message' => 'Failed to generate RTI student order id.',
+        ], 500);
+    }
+}
+
 public function generateEnrollmentStudentOrderId(Request $request)
 {
     $studentId = $request->input('student_id', $request->input('studentId', $request->input('p_student_id', $request->input('id'))));
@@ -2013,9 +2139,9 @@ public function getPaymentResponseByStudentId(Request $request)
     ], [
         'student_id' => 'required|integer',
         'payment_purpose' => 'required|string|max:100',
-        'year' => 'nullable|string|max:20',
-        'exam_year' => 'nullable|string|max:20',
-        'semester' => 'nullable|string|max:50',
+        'year' => 'required|string|max:20',
+        'exam_year' => 'required|string|max:20',
+        'semester' => 'required|string|max:50',
     ]);
 
     if ($validator->fails()) {

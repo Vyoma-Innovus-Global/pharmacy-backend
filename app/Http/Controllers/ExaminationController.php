@@ -4030,7 +4030,7 @@ class ExaminationController extends Controller
             'exam_year'        => 'required|string|max:20',
             'semester'         => 'required|string|max:50',
             'inst_code'        => 'required|string|max:50',
-            'subject_code'     => 'required|string|max:50',
+            'subject_code'     => 'nullable|string|max:50',
             'source_inst_code' => 'nullable|string|max:50',
         ]);
 
@@ -4047,7 +4047,7 @@ class ExaminationController extends Controller
         $examYear       = (string) trim($examYear);
         $semester       = (string) trim($semester);
         $instCode       = (string) trim($instCode);
-        $subjectCode    = (string) trim($subjectCode);
+        $subjectCode    = $subjectCode !== null && trim((string) $subjectCode) !== '' ? (string) trim($subjectCode) : null;
         $sourceInstCode = $sourceInstCode !== null && trim((string) $sourceInstCode) !== '' ? (string) trim($sourceInstCode) : null;
         $userId         = (int) $userId;
 

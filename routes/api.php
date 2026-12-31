@@ -155,6 +155,8 @@ Route::prefix('payment')->middleware('authenticate')->group(function () {
     Route::post('/generate-order-id', [PaymentController::class, 'generateStudentOrderId']);
     Route::post('/generateReviewOrderId', [PaymentController::class, 'generateStudentReviewOrderId']);
     Route::post('/generate-review-order-id', [PaymentController::class, 'generateStudentReviewOrderId']);
+    Route::post('/generateRtiOrderId', [PaymentController::class, 'generateRtiStudentOrderId']);
+    Route::post('/generate-rti-order-id', [PaymentController::class, 'generateRtiStudentOrderId']);
     Route::post('/generate-enrollment-order-id', [PaymentController::class, 'generateEnrollmentStudentOrderId']);
     Route::post('/generateEnrollmentOrderId', [PaymentController::class, 'generateEnrollmentStudentOrderId']);
     Route::post('/enrollment-student-generate-order-id', [PaymentController::class, 'generateEnrollmentStudentOrderId']);
